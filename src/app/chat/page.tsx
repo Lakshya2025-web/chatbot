@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, ChangeEvent, FormEvent, useRef, useEffect } from "react";
+import { useState, useEffect, useRef, ChangeEvent, FormEvent } from "react";
+import { saveMessage } from "../utils/api"; // Adjust path as needed
 
 type Message = {
   mode: "chat" | "search" | "study";
@@ -15,19 +16,19 @@ const buttonStyle = {
   color: "#fff",
   border: "none",
   minWidth: "40px",
-  minHeight: "40px"
+  minHeight: "40px",
 };
 
-function getSessionId() {
-  return "chat" + Date.now();
+function getSessionId(): string {
+  return "chat-" + Date.now();
 }
 
 export default function ChatUI() {
   const [input, setInput] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [mode] = useState<"chat" | "search" | "study">("chat");
-  const [darkMode, setDarkMode] = useState(true);
-  const [sessionId, setSessionId] = useState(getSessionId());
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [sessionId] = useState(getSessionId());
+  const [darkMode] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(224);
   const [resizing, setResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
@@ -52,11 +53,11 @@ export default function ChatUI() {
   }, [resizing]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const selectedFile = e.target.files[0];
-      const validFileTypes = ['application/pdf', 'image/jpeg', 'image/png'];
+    const selectedFile = e.target.files?.[0];
+    if (selectedFile) {
+      const validFileTypes = ["application/pdf", "image/jpeg", "image/png"];
       if (!validFileTypes.includes(selectedFile.type)) {
-        alert('Invalid file type. Please upload a PDF or an image.');
+        alert("Invalid file type. Please upload a PDF or an image.");
         return;
       }
       setFile(selectedFile);
@@ -65,41 +66,30 @@ export default function ChatUI() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!input.trim()) return;
 
-    let content = input;
-    let fileName = file?.name;
+    const newMessage: Message = {
+      content: input,
+      mode: "chat",
+      fileName: file?.name,
+      sessionId,
+    };
 
-    await fetch("/api/save-message", {
-      method: "POST",
-      body: JSON.stringify({
-        mode: "chat",
-        content,
-        fileName,
-        sessionId,
-      }),
-      headers: {
-        "Content-Type": "application/json"
-      }
-    });
+    setMessages((prev) => [...prev, newMessage]);
+
+    try {
+      await saveMessage(sessionId, input, "chat", file);
+    } catch (err) {
+      console.error("Error saving message:", err);
+    }
 
     setInput("");
     setFile(null);
   };
 
-  const handleClearHistory = async () => {
-    await fetch("/api/clear-history", {
-      method: "POST",
-      body: JSON.stringify({ sessionId }),
-      headers: {
-        "Content-Type": "application/json"
-      }
-    });
-    setSessionId(getSessionId());
-  };
-
   return (
     <div className={`${darkMode ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-900"} min-h-screen flex`}>
-      {/* Movable/Resizable Sidebar */}
+      {/* Sidebar */}
       <div
         ref={sidebarRef}
         style={{
@@ -116,10 +106,9 @@ export default function ChatUI() {
           className={`${darkMode ? "bg-gray-800 border-gray-700" : "bg-white border-gray-300"} h-full p-3 flex flex-col gap-2 overflow-y-auto border-r`}
           style={{
             boxShadow: "2px 0 8px rgba(0,0,0,0.08)",
-            userSelect: resizing ? "none" : "auto"
+            userSelect: resizing ? "none" : "auto",
           }}
         >
-          {/* Drag handle for resizing */}
           <div
             style={{
               position: "absolute",
@@ -129,48 +118,36 @@ export default function ChatUI() {
               height: "100%",
               cursor: "ew-resize",
               zIndex: 100,
-              background: "transparent"
+              background: "transparent",
             }}
             onMouseDown={() => setResizing(true)}
             title="Resize sidebar"
           />
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-bold">History</h2>
-            <button
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition`}
-              style={buttonStyle}
-              onClick={handleClearHistory}
-              aria-label="Clear history"
-            >
-              Clear
-            </button>
-          </div>
+          <h2 className="text-xl font-bold mb-4">History</h2>
+          {messages.map((msg, i) => (
+            <div key={`${msg.sessionId}-${i}`} className="text-sm mb-2">
+              <strong>{msg.mode.toUpperCase()}:</strong> {msg.content}
+              {msg.fileName && <span className="ml-2 text-gray-400">📎 {msg.fileName}</span>}
+            </div>
+          ))}
         </aside>
       </div>
 
-      {/* Main chat UI */}
+      {/* Main Chat UI */}
       <main className="flex-1 flex flex-col items-center justify-center" style={{ marginLeft: sidebarWidth }}>
         <h1 className="text-3xl mb-6 font-bold">CHATBOT1</h1>
         <form
           onSubmit={handleSubmit}
           className={`${darkMode ? "bg-gray-800" : "bg-white"} flex items-center px-4 py-4 rounded-lg shadow-lg w-full max-w-xl`}
-          style={{
-            margin: darkMode ? "0" : "2rem 0 0 0",
-            boxShadow: darkMode
-              ? "0 4px 24px 0 rgba(0,0,0,0.4)"
-              : "0 4px 24px 0 rgba(156, 163, 175, 0.15)"
-          }}
         >
-          {/* Attach Button (icon only, left side) */}
           <label
-            className={`cursor-pointer p-2 rounded-lg flex items-center justify-center transition`}
+            className="cursor-pointer p-2 rounded-lg flex items-center justify-center transition"
             style={buttonStyle}
             title="Attach a file"
           >
             <span className="text-lg">📎</span>
-            <input type="file" className="hidden" onChange={handleFileChange} />
+            <input type="file" name="file" className="hidden" onChange={handleFileChange} />
           </label>
-          {/* Input bar, stretched */}
           <input
             type="text"
             value={input}
@@ -180,21 +157,15 @@ export default function ChatUI() {
               ? "bg-gray-700 text-white border-gray-600 focus:border-blue-500"
               : "bg-gray-200 text-gray-900 border-gray-300 focus:border-blue-400"
             } outline-none px-3 py-2 rounded-lg border transition mx-2 flex-1`}
-            style={{
-              marginLeft: darkMode ? "0.5rem" : "1rem",
-              marginRight: darkMode ? "0.5rem" : "1rem"
-            }}
           />
-          {/* Go Button, right side, smaller */}
           <button
             type="submit"
-            className={`p-2 rounded-lg text-sm font-medium transition flex items-center justify-center`}
+            className="p-2 rounded-lg text-sm font-medium transition flex items-center justify-center"
             style={buttonStyle}
           >
             ➤
           </button>
         </form>
-        {/* Show file name below input if attached */}
         {file && <span className="text-xs text-gray-300 mt-2">📎 {file.name}</span>}
       </main>
     </div>
