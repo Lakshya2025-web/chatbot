@@ -16,20 +16,20 @@ const LoginPage = () => {
   const [message, setMessage] = useState("");
   const [recaptchaReady, setRecaptchaReady] = useState(false);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
-  // Detect when grecaptcha is ready
+  // Check if grecaptcha is ready
   useEffect(() => {
-    const checkGrecaptcha = setInterval(() => {
+    const interval = setInterval(() => {
       if (window.grecaptcha && typeof window.grecaptcha.ready === "function") {
-        clearInterval(checkGrecaptcha);
+        clearInterval(interval);
         setRecaptchaReady(true);
       }
     }, 100);
-    return () => clearInterval(checkGrecaptcha);
+    return () => clearInterval(interval);
   }, []);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +38,9 @@ const LoginPage = () => {
 
     try {
       if (!recaptchaReady) {
-        throw new Error("reCAPTCHA not ready");
+        setMessage("reCAPTCHA not ready. Try again in a few seconds.");
+        setLoading(false);
+        return;
       }
 
       window.grecaptcha.ready(() => {
@@ -68,15 +70,18 @@ const LoginPage = () => {
               localStorage.setItem("access_token", data.access);
               localStorage.setItem("refresh_token", data.refresh);
               setMessage("Login successful!");
-              router.push("/chat"); // ✅ Redirect after login
+
+              setTimeout(() => {
+                router.push("/chat");
+              }, 1000);
             }
 
             setLoading(false);
           });
       });
     } catch (error) {
-      console.error(error);
-      setMessage("reCAPTCHA failed to load. Please refresh and try again.");
+      console.error("Login error:", error);
+      setMessage("Something went wrong. Try again.");
       setLoading(false);
     }
   };
@@ -111,7 +116,9 @@ const LoginPage = () => {
         <button
           type="submit"
           disabled={loading || !recaptchaReady}
-          className="w-full p-2 bg-blue-600 text-white rounded"
+          className={`w-full p-2 rounded text-white ${
+            loading || !recaptchaReady ? "bg-gray-400" : "bg-blue-600"
+          }`}
         >
           {loading ? "Logging in..." : "Login"}
         </button>
